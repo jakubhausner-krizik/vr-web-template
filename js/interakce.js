@@ -41,7 +41,7 @@ AFRAME.registerComponent('kurzor-mysi', {
   }
 });
 
-// Paprsek z ruky (v brýlích). Míří stejně jako systémový paprsek Questu;
+// Paprsek z ruky (v brýlích). Vychází z kloubu ukazováčku a míří ve směru dlaně;
 // štípnutí prstů té ruky vyvolá "click" na .clickable objektu, na který paprsek míří.
 // Na cíli vznikají i "mouseenter" / "mouseleave" jako u kurzoru na PC.
 AFRAME.registerComponent('paprsek-ruky', {
@@ -50,14 +50,22 @@ AFRAME.registerComponent('paprsek-ruky', {
     objekty: { default: '.clickable' },
     dosah: { default: 20 },
     barva: { default: '#ffffff' },
-    barvaNajeti: { default: '#4caf50' }
+    barvaNajeti: { default: '#4caf50' },
+    vyhlazeni: { default: 0.5, min: 0.05, max: 1 } // 1 = bez vyhlazení
   },
   init: function () {
     var self = this;
     var data = this.data;
-    this.ruka = this.el.getAttribute('hand-tracking-grab-controls').hand;
     this.cil = null;
     this.stisknuto = null;
+    this.vyhlazeno = false;
+    this.zapesti = new THREE.Vector3();
+    this.ukazovacek = new THREE.Vector3();
+    this.prostrednik = new THREE.Vector3();
+    this.smer = new THREE.Vector3();
+    this.dopredu = new THREE.Vector3(0, 0, -1);
+    this.cilPozice = new THREE.Vector3();
+    this.cilOtoceni = new THREE.Quaternion();
 
     // Paprsek je samostatná entita uvnitř ruky; její polohu nastavujeme každý snímek.
     this.paprsek = document.createElement('a-entity');
@@ -94,39 +102,54 @@ AFRAME.registerComponent('paprsek-ruky', {
     var paprsek = this.paprsek;
     var raycaster = paprsek.components.raycaster;
     if (!raycaster) { return; }
-    var poza = this.najdiPozu();
-    if (!poza) {
+    if (!this.spocitejPaprsek()) {
       if (raycaster.data.enabled) {
         paprsek.setAttribute('raycaster', { enabled: false, showLine: false });
       }
+      this.vyhlazeno = false;
       this.nastavCil(null);
       return;
     }
     if (!raycaster.data.enabled) {
       paprsek.setAttribute('raycaster', { enabled: true, showLine: true });
     }
-    // Póza je v souřadnicích hráče (#hrac), stejně jako ruka – stačí ji zkopírovat.
-    paprsek.object3D.position.copy(poza.transform.position);
-    paprsek.object3D.quaternion.copy(poza.transform.orientation);
+    // Lehké vyhlazení, aby se paprsek netřásl s chvěním sledování rukou.
+    var p = paprsek.object3D;
+    if (this.vyhlazeno) {
+      p.position.lerp(this.cilPozice, this.data.vyhlazeni);
+      p.quaternion.slerp(this.cilOtoceni, this.data.vyhlazeni);
+    } else {
+      p.position.copy(this.cilPozice);
+      p.quaternion.copy(this.cilOtoceni);
+      this.vyhlazeno = true;
+    }
 
     var zasah = raycaster.intersections[0];
     this.nastavCil(zasah ? zasah.object.el : null);
     if (zasah) { this.tecka.object3D.position.copy(zasah.point); }
     this.tecka.object3D.visible = !!zasah;
   },
-  najdiPozu: function () {
-    var scena = this.el.sceneEl;
-    var snimek = scena.frame;
-    var session = scena.xrSession;
-    if (!snimek || !session || !veBrylich(scena)) { return null; }
-    var prostor = scena.renderer.xr.getReferenceSpace();
-    var zdroje = session.inputSources;
-    for (var i = 0; i < zdroje.length; i++) {
-      if (zdroje[i].hand && zdroje[i].handedness === this.ruka) {
-        return snimek.getPose(zdroje[i].targetRaySpace, prostor);
-      }
-    }
-    return null;
+  // Paprsek počítáme z kloubů ruky (ne ze systémového paprsku Questu, ten vychází
+  // od ramene a neodpovídá tomu, kam ruka ukazuje):
+  //   začátek = kloub ukazováčku, směr = od zápěstí ke kloubům ukazováčku a prostředníčku.
+  // Klouby se při štípnutí skoro nehýbou, takže paprsek při kliknutí neuskočí.
+  spocitejPaprsek: function () {
+    var ovladani = this.el.components['hand-tracking-controls'];
+    if (!veBrylich(this.el.sceneEl) || !ovladani || !ovladani.hasPoses) { return false; }
+    var klouby = ovladani.jointPoses;
+    var zapesti = this.bodKloubu(klouby, 0, this.zapesti);       // wrist
+    var ukazovacek = this.bodKloubu(klouby, 6, this.ukazovacek); // index-finger-phalanx-proximal
+    var prostrednik = this.bodKloubu(klouby, 11, this.prostrednik); // middle-finger-phalanx-proximal
+    this.smer.copy(ukazovacek).add(prostrednik).multiplyScalar(0.5).sub(zapesti);
+    if (this.smer.lengthSq() < 1e-6) { return false; }
+    this.smer.normalize();
+    this.cilPozice.copy(ukazovacek);
+    this.cilOtoceni.setFromUnitVectors(this.dopredu, this.smer);
+    return true;
+  },
+  bodKloubu: function (klouby, index, vysledek) {
+    var o = index * 16 + 12; // posun v matici 4x4
+    return vysledek.set(klouby[o], klouby[o + 1], klouby[o + 2]);
   },
   nastavCil: function (novy) {
     if (novy === this.cil) { return; }
