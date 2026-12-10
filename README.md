@@ -5,11 +5,11 @@
 ## Ovládání v brýlích (bez ovladačů)
 | Co hráč udělá                                           | Jak se to zapíše v HTML | Událost               |
 |---------------------------------------------------------|-------------------------|-----------------------|
-| Podívá se na objekt (zaměřovač zezelená) a štípne prsty | `class="clickable"`     | `click`               |
+| Namíří na objekt paprskem z ruky (paprsek zezelená) a štípne prsty | `class="clickable"`     | `click`               |
 | Chytí objekt rukou (štípnutí přímo na objektu)          | `grabbable`             | `uchopeno`, `pusteno` |
 | Dotkne se objektu ukazováčkem                           | `dotyk`                 | `dotyk`               |
 
-Na PC: rozhlížení tažením myší, pohyb WASD, klik myší = štípnutí (míří zaměřovač uprostřed). Chytání jde vyzkoušet jen v brýlích.
+Na PC: rozhlížení tažením myší, pohyb WASD, klik myší = štípnutí (míří zaměřovač uprostřed; v brýlích se místo něj míří paprskem z ruky). Chytání jde vyzkoušet jen v brýlích.
 
 ## Soubory
 - `index.html` – scéna. Měňte jen část **SCÉNA**.

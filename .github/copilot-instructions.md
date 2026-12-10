@@ -2,7 +2,7 @@
 
 - Vanilla JavaScript + A-Frame 1.8.0 (už je načtený v `index.html`). Žádný npm, build, framework ani další knihovny.
 - Upravuj jen část `SCÉNA` v `index.html` a soubor `js/main.js`. Část `NEMĚNIT` a soubor `js/interakce.js` neměň a nečti, jejich použití je popsané tady:
-  - `class="clickable"`: událost `click` (hráč se podívá a štípne prsty; na PC klik myší, míří zaměřovač uprostřed obrazovky).
+  - `class="clickable"`: událost `click` (hráč namíří paprskem z ruky a štípne prsty; na PC klik myší, míří zaměřovač uprostřed obrazovky). Na cíli vznikají i `mouseenter` / `mouseleave` (najetí paprskem nebo zaměřovačem).
   - atribut `grabbable`: objekt jde chytit rukou (štípnutí na objektu), na objektu vznikají události `uchopeno` a `pusteno`. Funguje jen v brýlích. Puštěný objekt zůstane viset ve vzduchu (žádná gravitace).
   - atribut `dotyk`: událost `dotyk`, když se objektu dotkne ukazováček; na PC se simuluje kliknutím.
 - Hráč stojí v bodě 0 0 0 a dívá se ve směru -Z, oči má cca ve výšce 1,6 m. Objekty pro ruce (`grabbable`, `dotyk`) dávej 0,3–0,6 m před hráče ve výšce 0,8–1,4 m, nejmenší rozměr aspoň 0,06 m. Ostatní objekty 1–5 m od hráče.
