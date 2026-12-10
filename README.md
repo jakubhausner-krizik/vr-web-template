@@ -8,6 +8,7 @@
 | Namíří na objekt paprskem z ruky (paprsek zezelená) a štípne prsty | `class="clickable"`     | `click`               |
 | Chytí objekt rukou (štípnutí přímo na objektu)          | `grabbable`             | `uchopeno`, `pusteno` |
 | Dotkne se objektu ukazováčkem                           | `dotyk`                 | `dotyk`               |
+| Zmáčkne tlačítko ukazováčkem (lehce zajede a vyjede)    | `tlacitko`              | `dotyk`               |
 
 Na PC: rozhlížení tažením myší, pohyb WASD, klik myší na objekt = štípnutí (nad klikatelným objektem se kurzor změní na ručičku; v brýlích se míří paprskem z ruky). Chytání jde vyzkoušet jen v brýlích.
 

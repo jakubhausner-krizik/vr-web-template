@@ -5,6 +5,7 @@
  *  class="clickable"  -> událost "click"     (namiř paprskem z ruky + štípni prsty; na PC klik myší na objekt)
  *  grabbable          -> události "uchopeno" / "pusteno" (chycení rukou, jen v brýlích)
  *  dotyk              -> událost "dotyk"     (dotek ukazováčkem; na PC se simuluje klikem)
+ *  tlacitko           -> jako dotyk, navíc při zmáčknutí lehce zajede a vyjede
  */
 
 // Je hráč v brýlích (VR i AR)? Na PC a ve 2D prohlížeči Questu vrací false.
@@ -194,6 +195,7 @@ AFRAME.registerComponent('dotyk', {
     var el = this.el;
     this.box = new THREE.Box3();
     this.bod = new THREE.Vector3();
+    this.posun = new THREE.Vector3();
     this.dotykano = false;
     this.ruce = el.sceneEl.querySelectorAll('[hand-tracking-grab-controls]');
     // Na PC (mimo VR) jde dotyk vyzkoušet kliknutím.
@@ -206,6 +208,10 @@ AFRAME.registerComponent('dotyk', {
     if (!veBrylich(this.el.sceneEl)) { return; }
     var dotyka = false;
     this.box.setFromObject(this.el.object3D).expandByScalar(this.data.okraj);
+    // Zajeté tlačítko: hlídáme dotyk v klidové poloze, jinak by se s prstem
+    // položeným na tlačítku mačkalo pořád dokola (zajede pryč od prstu a zase najede).
+    var tlacitko = this.el.components.tlacitko;
+    if (tlacitko) { this.box.translate(this.posun.set(0, tlacitko.posun, 0)); }
     for (var i = 0; i < this.ruce.length; i++) {
       var ruka = this.ruce[i];
       var ovladani = ruka.components['hand-tracking-controls'];
@@ -216,5 +222,42 @@ AFRAME.registerComponent('dotyk', {
     }
     if (dotyka && !this.dotykano) { this.el.emit('dotyk'); }
     this.dotykano = dotyka;
+  }
+});
+
+// Tlačítko: při dotyku ukazováčkem (na PC kliknutím) lehce zajede a zase vyjede.
+// Samo přidá "dotyk", takže stačí napsat jen atribut tlacitko a poslouchat událost "dotyk".
+AFRAME.registerComponent('tlacitko', {
+  schema: {
+    hloubka: { default: 0.015 }, // o kolik metrů zajede
+    dolu: { default: 80 },       // ms – zajetí
+    nahoru: { default: 180 }     // ms – vyjetí
+  },
+  init: function () {
+    var self = this;
+    if (!this.el.hasAttribute('dotyk')) { this.el.setAttribute('dotyk', ''); }
+    this.vychoziY = null;
+    this.posun = 0; // o kolik je teď zajeté (čte komponenta dotyk)
+    this.cas = -1;  // -1 = tlačítko stojí
+    this.el.addEventListener('dotyk', function () {
+      if (self.vychoziY === null) { self.vychoziY = self.el.object3D.position.y; }
+      self.cas = 0;
+    });
+  },
+  tick: function (t, dt) {
+    if (this.cas < 0) { return; }
+    var d = this.data;
+    this.cas += dt;
+    var posun;
+    if (this.cas < d.dolu) {
+      posun = this.cas / d.dolu;                      // zajíždí
+    } else if (this.cas < d.dolu + d.nahoru) {
+      posun = 1 - (this.cas - d.dolu) / d.nahoru;     // vyjíždí
+    } else {
+      posun = 0;
+      this.cas = -1;                                  // hotovo
+    }
+    this.posun = posun * d.hloubka;
+    this.el.object3D.position.y = this.vychoziY - this.posun;
   }
 });
