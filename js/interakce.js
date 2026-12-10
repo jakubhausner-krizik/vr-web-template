@@ -4,8 +4,8 @@
  *
  *  class="clickable"  -> událost "click"     (namiř paprskem z ruky + štípni prsty; na PC klik myší na objekt)
  *  grabbable          -> události "uchopeno" / "pusteno" (chycení rukou, jen v brýlích)
- *  dotyk              -> událost "dotyk"     (dotek ukazováčkem; na PC se simuluje klikem)
- *  tlacitko           -> jako dotyk, navíc při zmáčknutí lehce zajede a vyjede
+ *  dotyk              -> událost "dotyk"     (dotek prstem; na PC se simuluje klikem)
+ *  tlacitko           -> jako dotyk + i paprsek se štípnutím; při zmáčknutí lehce zajede a vyjede
  */
 
 // Je hráč v brýlích (VR i AR)? Na PC a ve 2D prohlížeči Questu vrací false.
@@ -175,6 +175,17 @@ AFRAME.registerComponent('paprsek-ruky', {
 // Přeposílá chycení/puštění z ruky na chycený objekt jako "uchopeno" / "pusteno".
 AFRAME.registerSystem('uchopeni', {
   init: function () {
+    // A-Frame vkládá "zápěstí" (sem se přichytí chycený objekt) přímo do scény, ne do hráče.
+    // Hráč (#hrac) je ale posunutý dolů (nižší pohled), proto zápěstí přesuneme k hráči,
+    // jinak by chycený objekt po chycení uskočil o posun hráče.
+    var scena = this.el;
+    scena.addEventListener('loaded', function () {
+      var ruce = scena.querySelectorAll('[hand-tracking-grab-controls]');
+      for (var i = 0; i < ruce.length; i++) {
+        var ovladani = ruce[i].components['hand-tracking-controls'];
+        if (ovladani && ovladani.wristObject3D) { ruce[i].object3D.parent.add(ovladani.wristObject3D); }
+      }
+    });
     this.el.addEventListener('grabstarted', function (evt) {
       if (!evt.target.hasAttribute('hand-tracking-grab-controls')) { return; }
       evt.detail.grabbedEl.emit('uchopeno', { ruka: evt.target });
@@ -186,10 +197,12 @@ AFRAME.registerSystem('uchopeni', {
   }
 });
 
-// Vyvolá událost "dotyk", když se objektu dotkne špička ukazováčku.
+// Vyvolá událost "dotyk", když se objektu dotkne kterýkoli prst (bříško i špička).
+// Počítá se s tloušťkou prstu, kterou hlásí sledování rukou.
+var SPICKY_PRSTU = [4, 9, 14, 19, 24]; // palec, ukazováček, prostředníček, prsteníček, malíček (WebXR)
 AFRAME.registerComponent('dotyk', {
   schema: {
-    okraj: { default: 0.01 } // tolerance v metrech
+    okraj: { default: 0.005 } // tolerance navíc k tloušťce prstu, v metrech
   },
   init: function () {
     var el = this.el;
@@ -212,20 +225,28 @@ AFRAME.registerComponent('dotyk', {
     // položeným na tlačítku mačkalo pořád dokola (zajede pryč od prstu a zase najede).
     var tlacitko = this.el.components.tlacitko;
     if (tlacitko) { this.box.translate(this.posun.set(0, tlacitko.posun, 0)); }
-    for (var i = 0; i < this.ruce.length; i++) {
+    for (var i = 0; i < this.ruce.length && !dotyka; i++) {
       var ruka = this.ruce[i];
       var ovladani = ruka.components['hand-tracking-controls'];
       if (!ovladani || !ovladani.hasPoses) { continue; }
-      this.bod.copy(ovladani.indexTipPosition);
-      ruka.object3D.localToWorld(this.bod);
-      if (this.box.containsPoint(this.bod)) { dotyka = true; break; }
+      var klouby = ovladani.jointPoses;
+      for (var j = 0; j < SPICKY_PRSTU.length; j++) {
+        var k = SPICKY_PRSTU[j];
+        var o = k * 16 + 12; // poloha v matici 4x4
+        this.bod.set(klouby[o], klouby[o + 1], klouby[o + 2]);
+        ruka.object3D.localToWorld(this.bod);
+        // Kloub je uprostřed prstu – dotyk je, když je povrch prstu u objektu.
+        var tloustka = ovladani.jointRadii[k] || 0.008;
+        if (this.box.distanceToPoint(this.bod) <= tloustka) { dotyka = true; break; }
+      }
     }
     if (dotyka && !this.dotykano) { this.el.emit('dotyk'); }
     this.dotykano = dotyka;
   }
 });
 
-// Tlačítko: při dotyku ukazováčkem (na PC kliknutím) lehce zajede a zase vyjede.
+// Tlačítko: při dotyku prstem, kliknutí paprskem z ruky (na PC kliknutím myší)
+// lehce zajede a zase vyjede.
 // Samo přidá "dotyk", takže stačí napsat jen atribut tlacitko a poslouchat událost "dotyk".
 AFRAME.registerComponent('tlacitko', {
   schema: {
@@ -236,6 +257,11 @@ AFRAME.registerComponent('tlacitko', {
   init: function () {
     var self = this;
     if (!this.el.hasAttribute('dotyk')) { this.el.setAttribute('dotyk', ''); }
+    // V brýlích jde tlačítko zmáčknout i na dálku – paprskem z ruky a štípnutím.
+    // (Na PC dělá z kliknutí dotyk už komponenta dotyk.)
+    this.el.addEventListener('click', function () {
+      if (veBrylich(self.el.sceneEl)) { self.el.emit('dotyk'); }
+    });
     this.vychoziY = null;
     this.posun = 0; // o kolik je teď zajeté (čte komponenta dotyk)
     this.cas = -1;  // -1 = tlačítko stojí
