@@ -9,7 +9,7 @@
 | Chytí objekt rukou (štípnutí přímo na objektu)          | `grabbable`             | `uchopeno`, `pusteno` |
 | Dotkne se objektu ukazováčkem                           | `dotyk`                 | `dotyk`               |
 
-Na PC: rozhlížení tažením myší, pohyb WASD, klik myší = štípnutí (míří zaměřovač uprostřed; v brýlích se místo něj míří paprskem z ruky). Chytání jde vyzkoušet jen v brýlích.
+Na PC: rozhlížení tažením myší, pohyb WASD, klik myší na objekt = štípnutí (nad klikatelným objektem se kurzor změní na ručičku; v brýlích se míří paprskem z ruky). Chytání jde vyzkoušet jen v brýlích.
 
 ## Soubory
 - `index.html` – scéna. Měňte jen část **SCÉNA**.

@@ -2,47 +2,42 @@
  * Ovládání pro Meta Quest 3 bez ovladačů (sledování rukou).
  * NEUPRAVOVAT – připravil učitel. Použití je popsané v .github/copilot-instructions.md.
  *
- *  class="clickable"  -> událost "click"     (namiř paprskem z ruky + štípni prsty; na PC klik myší)
+ *  class="clickable"  -> událost "click"     (namiř paprskem z ruky + štípni prsty; na PC klik myší na objekt)
  *  grabbable          -> události "uchopeno" / "pusteno" (chycení rukou, jen v brýlích)
  *  dotyk              -> událost "dotyk"     (dotek ukazováčkem; na PC se simuluje klikem)
  */
 
-// Zaměřovač uprostřed pohledu zezelená, když míří na .clickable objekt.
-// Používá se jen na PC; v brýlích se zaměřovač i kurzor kamery vypnou a míří se rukama.
-AFRAME.registerComponent('zamerovac', {
+// Je hráč v brýlích (VR i AR)? Na PC a ve 2D prohlížeči Questu vrací false.
+function veBrylich(scena) {
+  return !!(scena.xrSession && scena.renderer && scena.renderer.xr.isPresenting);
+}
+
+// Kurzor myši: na PC i ve 2D prohlížeči Questu míří tam, kam ukazuje myš / paprsek ruky
+// (ne do středu pohledu). V brýlích se vypne, tam se míří paprsky z rukou (paprsek-ruky).
+AFRAME.registerComponent('kurzor-mysi', {
   schema: {
-    barva: { default: '#ffffff' },
-    barvaNajeti: { default: '#4caf50' }
+    objekty: { default: '.clickable' },
+    dosah: { default: 20 }
   },
   init: function () {
-    var ring = this.el;
-    var data = this.data;
-    var kamera = ring.parentEl;
-    var scena = ring.sceneEl;
-    var nastaveniKurzoru = null;
-    ring.object3D.renderOrder = 999;
-    kamera.addEventListener('mouseenter', function () {
-      ring.setAttribute('material', 'color', data.barvaNajeti);
-    });
-    kamera.addEventListener('mouseleave', function () {
-      ring.setAttribute('material', 'color', data.barva);
-    });
-    // Kurzor kamery by ve VR reagoval na každé štípnutí podle směru pohledu – vypneme ho.
-    scena.addEventListener('enter-vr', function () {
-      if (!scena.is('vr-mode') || !kamera.hasAttribute('cursor')) { return; }
-      nastaveniKurzoru = AFRAME.utils.extend({}, kamera.getAttribute('cursor'));
-      kamera.removeAttribute('cursor');
-      kamera.setAttribute('raycaster', 'enabled', false);
-      ring.object3D.visible = false;
-    });
-    scena.addEventListener('exit-vr', function () {
-      if (!nastaveniKurzoru) { return; }
-      kamera.setAttribute('raycaster', 'enabled', true);
-      kamera.setAttribute('cursor', nastaveniKurzoru);
-      nastaveniKurzoru = null;
-      ring.setAttribute('material', 'color', data.barva);
-      ring.object3D.visible = true;
-    });
+    this.zapnuto = false;
+    this.zapni();
+  },
+  zapni: function () {
+    this.el.setAttribute('raycaster', { objects: this.data.objekty, far: this.data.dosah, enabled: true });
+    this.el.setAttribute('cursor', { rayOrigin: 'mouse', fuse: false });
+    this.zapnuto = true;
+  },
+  vypni: function () {
+    this.el.removeAttribute('cursor');
+    this.el.setAttribute('raycaster', 'enabled', false);
+    this.zapnuto = false;
+  },
+  tick: function () {
+    // Kontrola každý snímek – nezáleží na pořadí událostí enter-vr / exit-vr.
+    var vr = veBrylich(this.el.sceneEl);
+    if (vr && this.zapnuto) { this.vypni(); }
+    if (!vr && !this.zapnuto) { this.zapni(); }
   }
 });
 
@@ -123,7 +118,7 @@ AFRAME.registerComponent('paprsek-ruky', {
     var scena = this.el.sceneEl;
     var snimek = scena.frame;
     var session = scena.xrSession;
-    if (!snimek || !session || !scena.is('vr-mode')) { return null; }
+    if (!snimek || !session || !veBrylich(scena)) { return null; }
     var prostor = scena.renderer.xr.getReferenceSpace();
     var zdroje = session.inputSources;
     for (var i = 0; i < zdroje.length; i++) {
@@ -177,11 +172,11 @@ AFRAME.registerComponent('dotyk', {
     // Na PC (mimo VR) jde dotyk vyzkoušet kliknutím.
     el.classList.add('clickable');
     el.addEventListener('click', function () {
-      if (!el.sceneEl.is('vr-mode')) { el.emit('dotyk'); }
+      if (!veBrylich(el.sceneEl)) { el.emit('dotyk'); }
     });
   },
   tick: function () {
-    if (!this.el.sceneEl.is('vr-mode')) { return; }
+    if (!veBrylich(this.el.sceneEl)) { return; }
     var dotyka = false;
     this.box.setFromObject(this.el.object3D).expandByScalar(this.data.okraj);
     for (var i = 0; i < this.ruce.length; i++) {
