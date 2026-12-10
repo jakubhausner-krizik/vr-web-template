@@ -1,0 +1,12 @@
+# Pravidla projektu: VR aplikace pro Meta Quest 3 (bez ovladačů, ovládání rukama)
+
+- Vanilla JavaScript + A-Frame 1.8.0 (už je načtený v `index.html`). Žádný npm, build, framework ani další knihovny.
+- Upravuj jen část `SCÉNA` v `index.html` a soubor `js/main.js`. Část `NEMĚNIT` a soubor `js/interakce.js` neměň a nečti, jejich použití je popsané tady:
+  - `class="clickable"`: událost `click` (hráč se podívá a štípne prsty; na PC klik myší, míří zaměřovač uprostřed obrazovky).
+  - atribut `grabbable`: objekt jde chytit rukou (štípnutí na objektu), na objektu vznikají události `uchopeno` a `pusteno`. Funguje jen v brýlích. Puštěný objekt zůstane viset ve vzduchu (žádná gravitace).
+  - atribut `dotyk`: událost `dotyk`, když se objektu dotkne ukazováček; na PC se simuluje kliknutím.
+- Hráč stojí v bodě 0 0 0 a dívá se ve směru -Z, oči má cca ve výšce 1,6 m. Objekty pro ruce (`grabbable`, `dotyk`) dávej 0,3–0,6 m před hráče ve výšce 0,8–1,4 m, nejmenší rozměr aspoň 0,06 m. Ostatní objekty 1–5 m od hráče.
+- Výkon: jen primitiva (`a-box`, `a-sphere`, `a-cylinder`, `a-cone`, `a-torus`…), světla už ve scéně jsou (nepřidávej další), bez stínů, bez textur z internetu. Vlastní 3D modely (`gltf-model`) jen ze složky `modely/` a jen když je zadání zmiňuje.
+- Texty jen přes `a-text` (aspoň `width: 2`, aby šly v brýlích přečíst). HTML prvky mimo scénu ve VR nejsou vidět.
+- Logiku piš jako komponenty `AFRAME.registerComponent` v `js/main.js`, komentáře česky.
+- Šetři tokeny: neprohledávej workspace, nespouštěj terminál, nic neinstaluj, nehledej na webu, odpovídej stručně.

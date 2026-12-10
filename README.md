@@ -1,0 +1,19 @@
+# VR projekt – Meta Quest 3 + A-Frame
+
+Šablona má hotovou scénu, hráče a ovládání rukama. 
+
+## Ovládání v brýlích (bez ovladačů)
+| Co hráč udělá                                           | Jak se to zapíše v HTML | Událost               |
+|---------------------------------------------------------|-------------------------|-----------------------|
+| Podívá se na objekt (zaměřovač zezelená) a štípne prsty | `class="clickable"`     | `click`               |
+| Chytí objekt rukou (štípnutí přímo na objektu)          | `grabbable`             | `uchopeno`, `pusteno` |
+| Dotkne se objektu ukazováčkem                           | `dotyk`                 | `dotyk`               |
+
+Na PC: rozhlížení tažením myší, pohyb WASD, klik myší = štípnutí (míří zaměřovač uprostřed). Chytání jde vyzkoušet jen v brýlích.
+
+## Soubory
+- `index.html` – scéna. Měňte jen část **SCÉNA**.
+- `js/main.js` – vaše komponenty.
+- `js/interakce.js` – ovládání rukama, **neupravovat**.
+- `.github/copilot-instructions.md` – pravidla, která Copilot dostane automaticky ke každé zprávě.
+- `modely/` – sem případně dejte vlastní `.glb` modely.
