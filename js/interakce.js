@@ -41,39 +41,31 @@ AFRAME.registerComponent('kurzor-mysi', {
   }
 });
 
-// Paprsek z ruky (v brýlích). Vychází z kloubu ukazováčku a míří ve směru dlaně;
-// štípnutí prstů té ruky vyvolá "click" na .clickable objektu, na který paprsek míří.
-// Na cíli vznikají i "mouseenter" / "mouseleave" jako u kurzoru na PC.
+// Paprsek z ruky (v brýlích) – stejný systémový paprsek jako v menu Questu (targetRaySpace).
+// Štípnutí té ruky (systémová WebXR událost "select") vyvolá "click" na .clickable objektu,
+// na který paprsek míří. Na cíli vznikají i "mouseenter" / "mouseleave" jako u myši na PC.
+// Entita musí být přímo uvnitř #hrac (póza paprsku je v jeho souřadnicích).
 AFRAME.registerComponent('paprsek-ruky', {
-  dependencies: ['hand-tracking-grab-controls'],
   schema: {
+    ruka: { default: 'right', oneOf: ['left', 'right'] },
     objekty: { default: '.clickable' },
     dosah: { default: 20 },
     barva: { default: '#ffffff' },
-    barvaNajeti: { default: '#4caf50' },
-    vyhlazeni: { default: 0.5, min: 0.05, max: 1 } // 1 = bez vyhlazení
+    barvaNajeti: { default: '#4caf50' }
   },
   init: function () {
     var self = this;
+    var el = this.el;
     var data = this.data;
-    this.cil = null;
-    this.stisknuto = null;
-    this.vyhlazeno = false;
-    this.zapesti = new THREE.Vector3();
-    this.ukazovacek = new THREE.Vector3();
-    this.prostrednik = new THREE.Vector3();
-    this.smer = new THREE.Vector3();
-    this.dopredu = new THREE.Vector3(0, 0, -1);
-    this.cilPozice = new THREE.Vector3();
-    this.cilOtoceni = new THREE.Quaternion();
+    this.aktivni = false;
+    this.session = null;
+    this.cil = null;        // objekt, na který paprsek právě míří
+    this.stisknuto = null;  // objekt, na kterém začalo štípnutí
 
-    // Paprsek je samostatná entita uvnitř ruky; její polohu nastavujeme každý snímek.
-    this.paprsek = document.createElement('a-entity');
-    this.paprsek.setAttribute('raycaster', {
+    el.setAttribute('raycaster', {
       objects: data.objekty, far: data.dosah, enabled: false,
-      showLine: false, lineColor: data.barva, lineOpacity: 0.7
+      showLine: false, lineColor: data.barva, lineOpacity: 0.8
     });
-    this.el.appendChild(this.paprsek);
 
     // Tečka v místě, kam paprsek míří.
     this.tecka = document.createElement('a-sphere');
@@ -81,89 +73,101 @@ AFRAME.registerComponent('paprsek-ruky', {
     this.tecka.setAttribute('material', { shader: 'flat', color: data.barvaNajeti, depthTest: false });
     this.tecka.object3D.visible = false;
     this.tecka.object3D.renderOrder = 999;
-    this.el.sceneEl.appendChild(this.tecka);
+    el.sceneEl.appendChild(this.tecka);
 
-    this.el.addEventListener('pinchstarted', function () {
+    // Štípnutí posílá Quest jako WebXR "select". Komponentu A-Frame "cursor" nepoužíváme,
+    // protože ta ve VR reaguje na štípnutí KTERÉKOLI ruky – klikaly by oba paprsky.
+    this.onSelectStart = function (e) {
+      if (!self.jeMojeRuka(e)) { return; }
       // Ruka je u objektu, který jde chytit – štípnutí ho chytí, neklikáme.
-      var chyceni = self.el.components['hand-tracking-grab-controls'];
-      if (chyceni && chyceni.collidedEl) { return; }
+      if (self.drziObjekt()) { return; }
       self.stisknuto = self.cil;
-      if (self.cil) { self.cil.emit('mousedown', { cursorEl: self.el }); }
-    });
-    this.el.addEventListener('pinchended', function () {
+      if (self.cil) { self.cil.emit('mousedown', { cursorEl: el }); }
+    };
+    this.onSelectEnd = function (e) {
+      if (!self.jeMojeRuka(e)) { return; }
       var stisknuto = self.stisknuto;
       self.stisknuto = null;
       if (!stisknuto) { return; }
-      stisknuto.emit('mouseup', { cursorEl: self.el });
-      if (stisknuto === self.cil) { stisknuto.emit('click', { cursorEl: self.el }); }
-    });
+      stisknuto.emit('mouseup', { cursorEl: el });
+      if (stisknuto === self.cil) { stisknuto.emit('click', { cursorEl: el }); }
+    };
   },
-  tick: function () {
-    var paprsek = this.paprsek;
-    var raycaster = paprsek.components.raycaster;
-    if (!raycaster) { return; }
-    if (!this.spocitejPaprsek()) {
-      if (raycaster.data.enabled) {
-        paprsek.setAttribute('raycaster', { enabled: false, showLine: false });
-      }
-      this.vyhlazeno = false;
-      this.nastavCil(null);
-      return;
-    }
-    if (!raycaster.data.enabled) {
-      paprsek.setAttribute('raycaster', { enabled: true, showLine: true });
-    }
-    // Lehké vyhlazení, aby se paprsek netřásl s chvěním sledování rukou.
-    var p = paprsek.object3D;
-    if (this.vyhlazeno) {
-      p.position.lerp(this.cilPozice, this.data.vyhlazeni);
-      p.quaternion.slerp(this.cilOtoceni, this.data.vyhlazeni);
-    } else {
-      p.position.copy(this.cilPozice);
-      p.quaternion.copy(this.cilOtoceni);
-      this.vyhlazeno = true;
-    }
-
-    var zasah = raycaster.intersections[0];
-    this.nastavCil(zasah ? zasah.object.el : null);
-    if (zasah) { this.tecka.object3D.position.copy(zasah.point); }
-    this.tecka.object3D.visible = !!zasah;
+  jeMojeRuka: function (e) {
+    var zdroj = e.inputSource;
+    return !!(zdroj && zdroj.hand && zdroj.handedness === this.data.ruka);
   },
-  // Paprsek počítáme z kloubů ruky (ne ze systémového paprsku Questu, ten vychází
-  // od ramene a neodpovídá tomu, kam ruka ukazuje):
-  //   začátek = kloub ukazováčku, směr = od zápěstí ke kloubům ukazováčku a prostředníčku.
-  // Klouby se při štípnutí skoro nehýbou, takže paprsek při kliknutí neuskočí.
-  spocitejPaprsek: function () {
-    var ovladani = this.el.components['hand-tracking-controls'];
-    if (!veBrylich(this.el.sceneEl) || !ovladani || !ovladani.hasPoses) { return false; }
-    var klouby = ovladani.jointPoses;
-    var zapesti = this.bodKloubu(klouby, 0, this.zapesti);       // wrist
-    var ukazovacek = this.bodKloubu(klouby, 6, this.ukazovacek); // index-finger-phalanx-proximal
-    var prostrednik = this.bodKloubu(klouby, 11, this.prostrednik); // middle-finger-phalanx-proximal
-    this.smer.copy(ukazovacek).add(prostrednik).multiplyScalar(0.5).sub(zapesti);
-    if (this.smer.lengthSq() < 1e-6) { return false; }
-    this.smer.normalize();
-    this.cilPozice.copy(ukazovacek);
-    this.cilOtoceni.setFromUnitVectors(this.dopredu, this.smer);
-    return true;
-  },
-  bodKloubu: function (klouby, index, vysledek) {
-    var o = index * 16 + 12; // posun v matici 4x4
-    return vysledek.set(klouby[o], klouby[o + 1], klouby[o + 2]);
-  },
+  // Paprsek najel na jiný objekt (nebo z objektu sjel) – stejné události jako myš.
   nastavCil: function (novy) {
     if (novy === this.cil) { return; }
     if (this.cil) { this.cil.emit('mouseleave', { cursorEl: this.el }); }
     this.cil = novy;
     if (novy) { novy.emit('mouseenter', { cursorEl: this.el }); }
-    var barva = novy ? this.data.barvaNajeti : this.data.barva;
-    this.paprsek.setAttribute('raycaster', 'lineColor', barva);
-    if (!novy) { this.tecka.object3D.visible = false; }
+    this.el.setAttribute('raycaster', 'lineColor', novy ? this.data.barvaNajeti : this.data.barva);
+  },
+  drziObjekt: function () {
+    var ruce = this.el.sceneEl.querySelectorAll('[hand-tracking-grab-controls]');
+    for (var i = 0; i < ruce.length; i++) {
+      var chyceni = ruce[i].components['hand-tracking-grab-controls'];
+      if (chyceni && chyceni.data.hand === this.data.ruka && chyceni.collidedEl) { return true; }
+    }
+    return false;
+  },
+  // Při vstupu do VR / odchodu z něj přepojí posluchače na aktuální WebXR session.
+  napojSession: function (session) {
+    if (this.session) {
+      this.session.removeEventListener('selectstart', this.onSelectStart);
+      this.session.removeEventListener('selectend', this.onSelectEnd);
+    }
+    this.session = session;
+    if (session) {
+      session.addEventListener('selectstart', this.onSelectStart);
+      session.addEventListener('selectend', this.onSelectEnd);
+    }
+  },
+  nastavAktivni: function (aktivni) {
+    if (aktivni === this.aktivni) { return; }
+    this.aktivni = aktivni;
+    this.el.setAttribute('raycaster', { enabled: aktivni, showLine: aktivni });
+    if (!aktivni) {
+      this.tecka.object3D.visible = false;
+      this.nastavCil(null);
+      this.stisknuto = null;
+    }
+  },
+  najdiRuku: function (session) {
+    var zdroje = session.inputSources;
+    for (var i = 0; i < zdroje.length; i++) {
+      if (zdroje[i].hand && zdroje[i].handedness === this.data.ruka) { return zdroje[i]; }
+    }
+    return null;
+  },
+  tick: function () {
+    var scena = this.el.sceneEl;
+    var session = veBrylich(scena) ? scena.xrSession : null;
+    if (session !== this.session) { this.napojSession(session); }
+    var snimek = scena.frame;
+    var zdroj = session && snimek ? this.najdiRuku(session) : null;
+    var poza = zdroj && snimek.getPose(zdroj.targetRaySpace, scena.renderer.xr.getReferenceSpace());
+    if (!poza) { this.nastavAktivni(false); return; }
+    this.nastavAktivni(true);
+
+    var p = poza.transform.position;
+    var q = poza.transform.orientation;
+    this.el.object3D.position.set(p.x, p.y, p.z);
+    this.el.object3D.quaternion.set(q.x, q.y, q.z, q.w);
+
+    var raycaster = this.el.components.raycaster;
+    var zasah = raycaster && raycaster.intersections[0];
+    // intersectedEls dohledá entitu i u složených 3D modelů (zasažená může být jen jejich část).
+    this.nastavCil(zasah ? raycaster.intersectedEls[0] : null);
+    if (zasah) { this.tecka.object3D.position.copy(zasah.point); }
+    this.tecka.object3D.visible = !!zasah;
   },
   remove: function () {
     this.nastavCil(null);
-    this.el.removeChild(this.paprsek);
-    this.tecka.parentNode.removeChild(this.tecka);
+    this.napojSession(null);
+    if (this.tecka.parentNode) { this.tecka.parentNode.removeChild(this.tecka); }
   }
 });
 
